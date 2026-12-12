@@ -1,11 +1,10 @@
 # mouse-debounce
 
-Got a mouse that double-clicks when you single-click? That's a worn switch
-bouncing inside. This tool sits between your mouse and your computer and
-filters out those fake extra clicks, so you don't have to buy a new mouse (or
-open it up to replace the switch).
+Mouse double-clicks on a single click? That's a worn switch bouncing. This
+tool sits between your mouse and your computer and filters out the fake extra
+clicks — no new mouse (or soldering iron) needed.
 
-Works on Linux, both Wayland and X11.
+Linux, Wayland and X11.
 
 ## Install
 
@@ -16,55 +15,47 @@ sudo cp target/release/mouse-debounce /usr/local/bin/
 
 ## Setup
 
-1. Copy the example config and pick your mouse:
-   ```bash
-   mkdir -p ~/.config/mouse-debounce
-   cp config/config.example.toml ~/.config/mouse-debounce/config.toml
-   ```
-   Find your mouse in `/dev/input/by-id/` (look for the `event-mouse` one) and
-   put that path in the `device` line.
-2. Run it with sudo (it needs permission to read your mouse):
-   ```bash
-   sudo mouse-debounce
-   ```
-   The service version reads `/etc/mouse-debounce/config.toml` instead. When
-   running as root, always point at the system config explicitly:
-   `sudo -H mouse-debounce --config /etc/mouse-debounce/config.toml`.
+Copy the example config, and set `device` to your mouse's `event-mouse` node
+in `/dev/input/by-id/` (or leave it unset to auto-detect):
+
+```bash
+# System-wide — use this with sudo / the service (recommended)
+sudo mkdir -p /etc/mouse-debounce
+sudo cp config/config.example.toml /etc/mouse-debounce/config.toml
+
+# Per-user — only when running without sudo (needs input group access)
+mkdir -p ~/.config/mouse-debounce
+cp config/config.example.toml ~/.config/mouse-debounce/config.toml
+```
+
+Run it:
+
+```bash
+sudo mouse-debounce --config /etc/mouse-debounce/config.toml  # system
+mouse-debounce                                                 # per-user
+sudo mouse-debounce --device /dev/input/by-id/usb-...-event-mouse --ms 50  # no config
+```
+
+As root it only reads the system config, never `~/.config`. With no system
+config it falls back to defaults (auto-detected mouse, 40 ms). Add `--verbose`
+to see what is being filtered.
 
 ## Tuning
 
-One number matters: `ms` — how long to ignore bounces after a click.
-Bigger = fewer double-clicks, but releasing the button feels slightly later.
-Start at 40. Worn-out left click? Give it more (like 55), leave the rest low:
+`ms` is how long bounces are ignored after a click (default 40). Higher means
+fewer double-clicks, but a later release. Per-button overrides are optional:
 
 ```toml
 ms = 35
 [buttons]
-"272" = 55   # left click — the worn one
-"273" = 20   # right click
-"274" = 10   # middle click
+"272" = 55  # left — worn
+"273" = 20  # right
+"274" = 10  # middle (275/276 = side buttons)
 ```
 
-(272 = left, 273 = right, 274 = middle, 275/276 = side buttons.)
+Notes:
 
-Things to know:
-- Clicking still feels instant. Only the *release* is delayed by `ms`, so
-  super-fast double-clicks (faster than your `ms`) can merge into one — lower
-  `ms` if that happens.
-- Holding the button to drag is safe — shaky switches won't drop the drag.
-- Only mouse buttons are filtered. If your receiver also handles a keyboard
-  (combo dongle), typing passes through untouched — but use the mouse-only
-  `event-mouse` device if you can.
-
-## Usage
-
-```bash
-# Use config file
-sudo mouse-debounce
-
-# Just try it on one mouse without a config
-sudo mouse-debounce --device /dev/input/by-id/usb-...-event-mouse --ms 50
-
-# See what it's filtering
-sudo mouse-debounce --verbose
-```
+- Presses are instant; only releases are delayed by `ms`. Double-clicks
+  faster than `ms` can merge into one — lower it if that happens.
+- Holding/dragging is safe. Only mouse buttons are debounced; keyboard keys
+  on combo dongles pass through, but prefer the mouse-only `event-mouse` node.

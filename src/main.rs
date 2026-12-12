@@ -61,10 +61,12 @@ fn acquire_singleton() -> std::io::Result<fs::File> {
                     let _ = f.flush();
                     return Ok(f);
                 }
-                Err(e) => {
-                    last_err = Some(e);
-                    continue;
-                }
+                // Open succeeded, so this path is usable; a lock failure here
+                // means another instance holds it. Falling through to the
+                // next candidate would let a duplicate run under a per-user
+                // lock. Fallback is only for open failures (e.g. an
+                // unprivileged user who cannot create the file in /run).
+                Err(e) => return Err(e),
             },
             Err(e) => {
                 last_err = Some(e);
@@ -72,7 +74,7 @@ fn acquire_singleton() -> std::io::Result<fs::File> {
             }
         }
     }
-    Err(last_err.unwrap_or_else(|| std::io::Error::new(std::io::ErrorKind::Other, "no lock path")))
+    Err(last_err.unwrap_or_else(|| std::io::Error::other("no lock path")))
 }
 
 #[derive(clap::Parser, Debug)]
@@ -119,10 +121,10 @@ impl Config {
             if system.exists() {
                 return system;
             }
-            if let Some(p) = explicit {
-                return p;
-            }
-            eprintln!("Warning: running as root with no system config; falling back to defaults");
+            eprintln!(
+                "Warning: running as root with no system config at {}; user config is not read as root, falling back to defaults",
+                system.display()
+            );
             return system;
         }
         let xdg_raw = std::env::var("XDG_CONFIG_HOME").ok();
